@@ -46,6 +46,7 @@ local serial=100
 sdk={create_instance=function(name,simplify)
  assert(name=="snow.access.Progress" and simplify==true);serial=serial+1;local id=serial
  return {get_address=function() return id end,add_ref=function() end,release=function() end,
+ get_field=function(_,key) assert(key=="<Status>k__BackingField");return 2 end,
  set_field=function(_,key,value) assert(key=="<Status>k__BackingField" and value==2) end}
 end,get_managed_singleton=function(name)
  if name=="snow.gui.QuestUIManager" then return q

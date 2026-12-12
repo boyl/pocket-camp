@@ -12,7 +12,9 @@ for name, module in [('test_candidate.py','Controller'),('test_task_scope.py','C
     if module=='Controller':
         adapter='''\nlocal original=Controller.new
 Controller.new=function(capture)
- return original(capture,{poll=function() return false end},function(s) json.dump_file('test',s) end)
+ local c=original(capture,{poll=function() return false end},function(s) json.dump_file('test',s) end)
+ local render_tick=c.tick;c.tick=function() render_tick();c.tick_keyboard() end
+ return c
 end
 return Controller'''
     else:
@@ -38,10 +40,10 @@ json={dump_file=function(path,s)
 end}
 log={info=function() end,error=function(e) error(e) end}
 reframework={is_key_down=function() return key end,is_drawing_ui=function() return overlay end}
-frames={};re={on_frame=function(f) frames[#frames+1]=f end,on_draw_ui=function(f) draw=f end}
+native_hooks={};storage={};thread={get_id=function() return 42 end,get_hook_storage=function() return storage end};frames={};updates={};re={on_pre_application_entry=function(n,f) if n=="UpdateBehavior" then updates[#updates+1]=f end end,on_application_entry=function() end,on_script_reset=function() end,on_frame=function(f) frames[#frames+1]=f end,on_draw_ui=function(f) draw=f end}
 require=function() error('External require is forbidden') end
 q=nil;p=nil;camp=nil;quest=0;created=0;released=0
-local node='wait.main';local tent=false
+local node='wait.main';local tent=false;local input=true
 local flags={call=function(_,m)
  if m=='isOn(System.UInt32)' then return tent end
  assert(m=='off(System.UInt32)');tent=false
@@ -51,7 +53,8 @@ player={get_type_definition=function() return {get_full_name=function() return '
  get_field=function(_,name)
  if name=='<PlBaseActionFlags>k__BackingField' then return flags end
  if name=='_RefMotionFsm2' then return fsm end
- end,call=function(_,m) assert(m=='resetMotionFsm()');node='wait.main' end}
+ if name=='_isInput' then return input end
+ end,call=function(_,m,v) if m=='setInput(System.Boolean)' then input=v;return end;assert(m=='resetMotionFsm()');node='wait.main' end}
 function manager(id)
  local fields={_state=2,_currentSceneId=12,_AdditionalSceneId=12}
  return {get_address=function() return id end,get_field=function(_,n) return fields[n] end,
@@ -63,23 +66,33 @@ function manager(id)
  camp={call=function() return true end};tent=true;node='tent.sit'
  end}
 end
-sdk={get_managed_singleton=function(n)
+sdk={PreHookResult={CALL_ORIGINAL=1},get_managed_singleton=function(n)
  if n=='snow.gui.QuestUIManager' then return q end
  if n=='snow.player.PlayerManager' then return {call=function() return p end} end
  if n=='snow.QuestManager' then return {get_field=function() return quest end} end
- if n=='snow.gui.GuiManager' then return {call=function() return false end} end
+ if n=='snow.gui.GuiManager' then return {get_address=function() return 20 end,call=function() return false end} end
 end,find_type_definition=function(n)
  if n=='via.hid.GamePad' then return nil end
+ if n=='snow.gui.GuiManager' or n=='snow.gui.StmGuiMouseCursor' or n=='snow.gui.QuestUIManager' or n=='snow.gui.GuiHud_ItemActionSlider' then return {get_method=function(_,signature)
+ return {key=n..'.'..signature,is_static=function() return false end,get_param_types=function()
+ if signature:match('^deactivate%(') then return {{get_full_name=function() return 'snow.gui.QuestUIManager.SceneId' end}} end
+ if signature:match('setMouseCursorVisibleFlag') then return {{get_full_name=function() return 'snow.gui.StmGuiMouseCursor.MouseAvaGUI' end},{get_full_name=function() return 'System.Boolean' end}} end
+ if signature:match('isCanOpenStartMenu') then return {
+ {get_full_name=function() return 'System.Boolean' end},{get_full_name=function() return 'System.Boolean' end}} end
+ return {} end,get_return_type=function() return {get_full_name=function()
+ return signature:match('^is') and 'System.Boolean' or 'System.Void' end} end}
+ end} end
  return {get_field=function(_,name)
  if name=='_Instance' then return {get_data=function() return camp end} end
  if name=='InTent' then return {get_data=function() return 23 end} end
  end}
-end,create_instance=function(n,raw)
+end,hook=function(m,a,b) native_hooks[m.key]={pre=a,post=b} end,to_int64=function(v) return v end,to_ptr=function(v) return v end,create_instance=function(n,raw)
  assert(n=='snow.access.Progress' and raw);created=created+1;local id=100+created
- return {get_address=function() return id end,add_ref=function() end,
- release=function() released=released+1 end,set_field=function(_,n,v) assert(n=='<Status>k__BackingField' and v==2) end}
+ return setmetatable({get_address=function() return id end,add_ref=function() end,
+ release=function() error('Unexpected manual release') end,set_field=function(_,n,v) assert(n=='<Status>k__BackingField' and v==2) end},
+ {__gc=function() released=released+1 end})
 end}
-function frame() now=now+0.2;for _,f in ipairs(frames) do f() end end
+function frame() now=now+0.2;for _,f in ipairs(frames) do f() end;assert(#updates==0,'Keyboard writes must not use application callbacks');if q then local h=native_hooks['snow.gui.QuestUIManager.update()'];h.pre({[2]=q:get_address()});h.post(0) end end
 ''')
 lua.execute(bundle)
 lua.execute('''
@@ -93,6 +106,7 @@ for i=1,2 do
  camp=nil;q:set_field('_currentSceneId',12)
  frame();frame()
  assert(status.completed==i and status.phase=='closed')
+ collectgarbage('collect');collectgarbage('collect')
  assert(q:get_field('_currentProgress')==nil and created==released)
 end
 ''')
