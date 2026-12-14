@@ -7,8 +7,7 @@ from lupa.lua54 import LuaRuntime
 
 root = Path(__file__).resolve().parents[1]
 bundle = Path(sys.argv[1]) if len(sys.argv) > 1 else root / 'release-build/reframework/autorun/PocketCamp.lua'
-lua = LuaRuntime()
-lua.execute(r'''
+fixture = r'''
 local now, pushed, calls, mutations = 0, false, 0, 0
 local opening_result
 local camp, player, scene, progress, qid, slider_open = nil, nil, 12, nil, 11, true
@@ -73,9 +72,9 @@ end
 local pad=object('via.hid.GamePadDevice',80)
 function pad:call(method, button)
     assert(method=='isDown(via.hid.GamePadButton)')
-    return button==1 and pushed
+    return (button==1 or (custom and button==16)) and pushed
 end
-local values={LStickPush=1,RStickPush=2,InTent=23}
+local values={LTrigTop=16,LStickPush=1,RStickPush=2,InTent=23}
 local function method(owner, name)
     local params={}
     if name:match('^deactivate%(') then params={quest_type..'.SceneId'} end
@@ -110,10 +109,16 @@ sdk={PreHookResult={CALL_ORIGINAL=call,SKIP_ORIGINAL=skip},
     to_int64=function(v) return v end,to_ptr=function(v) return v end,
     to_managed_object=function(id) return objects[id] end}
 thread={get_id=function() return 7 end,get_hook_storage=function() return storage end}
-json={dump_file=function(_,s) status=s end}
+fs={read=function() return custom and 'configured' or '' end}
+json={dump_file=function(_,s) status=s end,load_string=function()
+    return {version=1,keyboard={enabled=true,keys={'Ctrl','K'},ticks=4,mode='press'},
+        pad={enabled=true,keys={'LTrigTop','LStickPush'},ticks=1,mode='hold'}}
+end}
 log={info=function() end,error=function(e) error(e) end}
-reframework={is_key_down=function() return false end,is_drawing_ui=function() return false end}
-re={on_frame=function(f) frames[#frames+1]=f end,on_draw_ui=function() end}
+reframework={is_key_down=function(_,key)
+    return custom and pushed and simultaneous and (key==17 or key==75)
+end,is_drawing_ui=function() return false end}
+re={on_script_reset=function() end,on_frame=function(f) frames[#frames+1]=f end,on_draw_ui=function() end}
 os.clock=function() return now end
 player=hunter('DualBlades',false)
 local function frame(l3)
@@ -138,14 +143,18 @@ function run_pad_loadout()
     assert(status.gamepad_available and #frames==1)
     -- 框架可能只在日志中报告注册失败。没看见正确类型的更新前，不能承接 L3。
     check_slider(call,'Unrelated callback blocked before L3',302)
-    frame(false); frame(true); frame(false)
+    frame(false); frame(true); if custom then frame(true) end; frame(false)
     assert(status.event=='rejected' and calls==0 and not progress and mutations==0,
         'L3 allowed before the field slider hook actually ran')
     check_slider(call,'Field slider blocked before first L3')
     for i=1,2 do
         frame(false);frame(true);assert(calls==i-1,'L3 fired before release')
+        if custom then
+            simultaneous=true;frame(true);simultaneous=false
+            assert(calls==i,'Controller hold did not fire at threshold')
+        end
         frame(false);frame(false)
-        assert(status.last_input=='gamepad_L3_short_release' and status.phase=='open' and calls==i)
+        assert(status.last_input==(custom and 'pad LB + L3 hold' or 'gamepad_L3_short_release') and status.phase=='open' and calls==i)
         check_cursor()
         if i==2 then
             -- 进入猎人个人组合，角色已移除而野外道具栏仍处于打开状态。
@@ -182,7 +191,11 @@ function run_pad_loadout()
     check_cursor()
     assert(mutations==0)
 end
-''')
-lua.execute(bundle.read_text(encoding='utf-8'))
-lua.globals().run_pad_loadout()
-print('PASS: two L3 cycles, real poll, slider isolation during hunter rebuild, native controls restored')
+'''
+for custom in (False, True):
+    lua = LuaRuntime()
+    lua.globals().custom=custom
+    lua.execute(fixture)
+    lua.execute(bundle.read_text(encoding='utf-8'))
+    lua.globals().run_pad_loadout()
+print('PASS: L3 and LB + L3 hold, simultaneous priority, real poll, slider isolation during hunter rebuild, native controls restored')

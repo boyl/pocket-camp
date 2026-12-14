@@ -1,5 +1,5 @@
 -- Pocket Camp：菜单交给游戏，补齐野外入口缺失的角色退出收尾。
-local M={version="1.0.1"}
+local M={version="1.1.0"}
 function M.can_open(s)
     if s.quest_status~=2 or not s.player_type or s.player_type=="snow.player.PlayerLobbyBase" then return false,"Not in active quest" end
     if not s.quest_ui_present or s.quest_ui_state~=2 then return false,"Quest UI not ready" end
@@ -10,7 +10,7 @@ function M.can_open(s)
 end
 function M.new(capture, gamepad, publish, field_ui, pad_guard_ready)
     local state={version=M.version,phase="armed",calls=0,cleanup_calls=0,completed=0,events={}}
-    local down=false
+    local inputs=Hotkeys.new(gamepad)
     local keyboard_pending=false
     local last_sample=0
     local active_q,owned_progress,previous_progress=nil,nil,nil
@@ -55,7 +55,7 @@ function M.new(capture, gamepad, publish, field_ui, pad_guard_ready)
             record("rejected","Keyboard UI unavailable: "..field_ui.get_error(),s);return
         end
         if not keyboard and pad_guard_ready and not pad_guard_ready() then
-            record("rejected","L3 unavailable: field item slider hook not ready",s);return
+            record("rejected","Controller unavailable: field item slider hook not ready",s);return
         end
         local current=sdk.get_managed_singleton("snow.gui.QuestUIManager")
         local gm=sdk.get_managed_singleton("snow.gui.GuiManager")
@@ -74,7 +74,7 @@ function M.new(capture, gamepad, publish, field_ui, pad_guard_ready)
         record("call_activate","Private Progress for current quest, SceneId.Camp=0",s)
         current:call("activate(snow.access.Progress, snow.gui.QuestUIManager.SceneId)",owned_progress,0)
     end
-    local instance={}
+    local instance={inputs=inputs}
     local function owns_camp()
         if not owned_progress or (state.phase~="opening" and state.phase~="open") then return false end
         local q=sdk.get_managed_singleton("snow.gui.QuestUIManager")
@@ -180,16 +180,14 @@ function M.new(capture, gamepad, publish, field_ui, pad_guard_ready)
             local valid,reason=M.can_open(capture())
             if not valid then keyboard_pending=false;record("rejected",reason) end
         end
-        local pressed=reframework:is_key_down(0x79)==true
-        local edge=pressed and not down;down=pressed
         local ready=state.phase=="armed" or state.phase=="closed"
-        local pad_edge=gamepad:poll(os.clock(),ready and not reframework:is_drawing_ui())
+        local pad_edge,edge=inputs.poll(os.clock(),ready)
         if ready and pad_edge then
             keyboard_pending=false
-            record("input_trigger","gamepad_L3_short_release")
+            record("input_trigger",inputs.describe("pad"))
             run_activation(false)
         elseif ready and edge then
-            record("input_trigger","keyboard_F10")
+            record("input_trigger",inputs.describe("keyboard"))
             instance.request_keyboard_open()
         end
         if not state.keyboard then update_session() end
@@ -202,7 +200,7 @@ function M.new(capture, gamepad, publish, field_ui, pad_guard_ready)
         if state.keyboard then update_session() end
     end
     function instance.ui()
-        imgui.text(M.version.." / F10 or tap L3 / "..state.phase)
+        imgui.text(M.version.." / "..state.phase)
         imgui.text("Use the native Back/Leave command to close.")
     end
     record("armed","Repeated opening enabled after player exit completes",capture())

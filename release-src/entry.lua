@@ -1,7 +1,7 @@
 -- 唯一运行入口；无外部 require 或周期性磁盘扫描。
 if _G.__PocketCampLoaded then return end
 _G.__PocketCampLoaded=true
-local status={version="1.0.1",phase="initializing"}
+local status={version="1.1.0",phase="initializing"}
 local controller,failure,keyboard_ui,slider_guard
 local function persist()
     local ok,err=pcall(json.dump_file,"PocketCamp/status.json",status)
@@ -36,7 +36,7 @@ local ok,err=pcall(function()
     keyboard_ui=field_ui
 end)
 if not ok then failure=tostring(err);status.phase="disabled";status.detail=failure;persist();log.error("[Pocket Camp] "..failure)
-else log.info("[Pocket Camp] 1.0.1 loaded; F10 / tap L3") end
+else log.info("[Pocket Camp] 1.1.0 loaded") end
 local function checked_tick(method)
     if failure or not controller then return end
     local tick_ok,tick_err=pcall(method)
@@ -65,15 +65,16 @@ if controller then
         keyboard_ui.get_error=function() return message end
         persist();log.error("[Pocket Camp] Native UI unavailable: "..message)
     end
+    re.on_script_reset(function()
+        local inputs=controller.inputs
+        if inputs.dirty and not inputs.error then inputs.flush() end
+    end)
 end
 re.on_draw_ui(function()
     if imgui.tree_node("Pocket Camp") then
-        imgui.text("Pocket Camp 1.0.1 | F10 / tap L3")
-        imgui.text("State: "..status.phase)
-        imgui.text("Close this overlay before using the shortcut.")
-        imgui.text("Close the camp using its native Back / Leave command.")
-        if status.detail then imgui.text(tostring(status.detail)) end
-        if status.gamepad_error then imgui.text("Gamepad unavailable: "..status.gamepad_error) end
+        HotkeyUi.draw(controller and controller.inputs,status)
         imgui.tree_pop()
+    elseif controller and controller.inputs.recording then
+        controller.inputs.cancel()
     end
 end)

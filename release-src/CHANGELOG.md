@@ -1,5 +1,15 @@
 # 更新记录 / Changelog
 
+## 1.1.0 · 2026-12-14
+
+- 在 REFramework 的 Pocket Camp 面板中分别设置键鼠和手柄快捷键。支持单键、最多四键组合和单独停用。默认仍为 F10 和短按 L3。
+- 可选择按下、短按或长按触发。短按和长按时限为 0.1 至 3.0 秒，步长 0.1 秒。
+- 新增简体中文和英文切换。恢复默认按键时保留语言。升级时合并整个 reframework 文件夹，包含中文字体和许可。
+
+- Set separate keyboard/mouse and controller shortcuts in the Pocket Camp panel. Bind up to four keys together or disable either shortcut. F10 and a quick tap of L3 remain the defaults.
+- Choose Press, Tap or Hold. Adjust the Tap or Hold threshold from 0.1 to 3.0 seconds in 0.1-second steps.
+- Switch between English and Simplified Chinese. Resetting bindings keeps your language. Merge the entire reframework folder when updating, including the font and license.
+
 ## 1.0.1 · 2026-12-12
 
 - F10 打开帐篷后可显示光标，用鼠标点击并右键返回。

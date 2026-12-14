@@ -8,6 +8,7 @@ prefix=bundle.read_text(encoding='utf-8').split('-- ENTRY\n')[0]
 lua=LuaRuntime()
 lua.execute('''
 now=0;os.clock=function() return now end
+fs={read=function() return '' end}
 key=false;pad=false;scene=12;camp=false;progress=nil;qid=11;gmid=21
 hud=true;slider=true;writes=0;report={};resets={};pre={};post={};sensor_writes=0;cursor_marks=0
 reframework={is_key_down=function() return key end,is_drawing_ui=function() return false end}

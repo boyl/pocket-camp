@@ -5,11 +5,14 @@ import sys
 root=Path(__file__).parents[1]
 source=Path(sys.argv[1]) if len(sys.argv)>1 else root/'release-src/controller.lua'
 lua=LuaRuntime()
+for module in ('gesture','gamepad','hotkeys'):
+    lua.globals()[module.capitalize()]=lua.execute((root/'release-src'/(module+'.lua')).read_text(encoding='utf8'))
 lua.globals().Controller=lua.execute(source.read_text(encoding='utf-8'))
 lua.execute('''
 local now,key,scene,camp=0,false,12,false
 os.clock=function() return now end
 reframework={is_key_down=function() return key end,is_drawing_ui=function() return false end}
+fs={read=function() return '' end}
 local progress,report
 local allocated,collected=0,0
 local q={get_address=function() return 1 end,get_field=function(_,n)
